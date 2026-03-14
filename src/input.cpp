@@ -1657,7 +1657,7 @@ namespace input {
           auto &gamepad = input->gamepads[controller];
           // Only fast-path if gamepad is allocated AND packet is a normal state update
           // (not an allocation or deallocation). Fall through to task pool otherwise.
-          if (gamepad.id >= 0 && (packet->activeGamepadMask & (1 << controller))) {
+          if (gamepad.id >= 0 && (packet->activeGamepadMask & (1 << controller)) && !config::input.dpad_to_arrows) {
             std::uint16_t bf = packet->buttonFlags;
             std::uint32_t bf2 = packet->buttonFlags2;
             platf::gamepad_state_t gamepad_state {
