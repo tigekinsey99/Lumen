@@ -83,9 +83,12 @@
 }
 
 - (void)handleButtonChange:(uint16_t)buttonMask keyCode:(int)keyCode wasPressed:(BOOL)wasPressed isPressed:(BOOL)isPressed {
+    if (keyCode < 0) return;  // "none" mapping — disabled
     if (isPressed && !wasPressed) {
+        NSLog(@"[MacOSGamepad %d] Button 0x%04X pressed → keyCode %d", self.gamepadIndex, buttonMask, keyCode);
         [self pressKey:keyCode];
     } else if (!isPressed && wasPressed) {
+        NSLog(@"[MacOSGamepad %d] Button 0x%04X released → keyCode %d", self.gamepadIndex, buttonMask, keyCode);
         [self releaseKey:keyCode];
     }
 }
@@ -151,6 +154,11 @@
 
     uint16_t oldButtons = self.buttonState;
 
+    if (buttons != oldButtons) {
+        NSLog(@"[MacOSGamepad %d] buttonFlags: 0x%04X → 0x%04X (changed: 0x%04X)",
+              self.gamepadIndex, oldButtons, buttons, buttons ^ oldButtons);
+    }
+
     // Handle button presses
     [self handleButtonChange:BUTTON_A keyCode:self.keyMapping.a_key
                  wasPressed:(oldButtons & BUTTON_A) isPressed:(buttons & BUTTON_A)];
@@ -202,22 +210,135 @@
     self.rightStickX = rsX;
     self.rightStickY = rsY;
 
-    // Handle triggers -> mouse buttons
-    // Left trigger = right click, Right trigger = left click
+    // Handle triggers -> configurable key mapping (threshold at 127)
     BOOL ltPressed = lt > 127;
     BOOL rtPressed = rt > 127;
     BOOL wasLtPressed = self.leftTrigger > 127;
     BOOL wasRtPressed = self.rightTrigger > 127;
 
-    if (ltPressed != wasLtPressed) {
-        [self mouseButton:kCGMouseButtonRight pressed:ltPressed];
+    if (ltPressed != wasLtPressed && self.keyMapping.lt_key >= 0) {
+        NSLog(@"[MacOSGamepad %d] Left trigger %s → keyCode %d", self.gamepadIndex, ltPressed ? "pressed" : "released", self.keyMapping.lt_key);
+        if (ltPressed) [self pressKey:self.keyMapping.lt_key];
+        else [self releaseKey:self.keyMapping.lt_key];
     }
-    if (rtPressed != wasRtPressed) {
-        [self mouseButton:kCGMouseButtonLeft pressed:rtPressed];
+    if (rtPressed != wasRtPressed && self.keyMapping.rt_key >= 0) {
+        NSLog(@"[MacOSGamepad %d] Right trigger %s → keyCode %d", self.gamepadIndex, rtPressed ? "pressed" : "released", self.keyMapping.rt_key);
+        if (rtPressed) [self pressKey:self.keyMapping.rt_key];
+        else [self releaseKey:self.keyMapping.rt_key];
     }
 
     self.leftTrigger = lt;
     self.rightTrigger = rt;
+}
+
+#pragma mark - JSON Mapping
+
+static NSDictionary<NSString *, NSNumber *> *keyNameToCodeMap(void) {
+    static NSDictionary *map = nil;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        map = @{
+            // Special
+            @"none" : @(-1),
+
+            // Letters
+            @"a" : @(kVK_ANSI_A), @"b" : @(kVK_ANSI_B), @"c" : @(kVK_ANSI_C),
+            @"d" : @(kVK_ANSI_D), @"e" : @(kVK_ANSI_E), @"f" : @(kVK_ANSI_F),
+            @"g" : @(kVK_ANSI_G), @"h" : @(kVK_ANSI_H), @"i" : @(kVK_ANSI_I),
+            @"j" : @(kVK_ANSI_J), @"k" : @(kVK_ANSI_K), @"l" : @(kVK_ANSI_L),
+            @"m" : @(kVK_ANSI_M), @"n" : @(kVK_ANSI_N), @"o" : @(kVK_ANSI_O),
+            @"p" : @(kVK_ANSI_P), @"q" : @(kVK_ANSI_Q), @"r" : @(kVK_ANSI_R),
+            @"s" : @(kVK_ANSI_S), @"t" : @(kVK_ANSI_T), @"u" : @(kVK_ANSI_U),
+            @"v" : @(kVK_ANSI_V), @"w" : @(kVK_ANSI_W), @"x" : @(kVK_ANSI_X),
+            @"y" : @(kVK_ANSI_Y), @"z" : @(kVK_ANSI_Z),
+
+            // Numbers
+            @"0" : @(kVK_ANSI_0), @"1" : @(kVK_ANSI_1), @"2" : @(kVK_ANSI_2),
+            @"3" : @(kVK_ANSI_3), @"4" : @(kVK_ANSI_4), @"5" : @(kVK_ANSI_5),
+            @"6" : @(kVK_ANSI_6), @"7" : @(kVK_ANSI_7), @"8" : @(kVK_ANSI_8),
+            @"9" : @(kVK_ANSI_9),
+
+            // Arrows
+            @"up" : @(kVK_UpArrow), @"down" : @(kVK_DownArrow),
+            @"left" : @(kVK_LeftArrow), @"right" : @(kVK_RightArrow),
+
+            // Modifiers
+            @"shift" : @(kVK_Shift), @"ctrl" : @(kVK_Control),
+            @"alt" : @(kVK_Option), @"cmd" : @(kVK_Command),
+
+            // Common keys
+            @"space" : @(kVK_Space), @"tab" : @(kVK_Tab),
+            @"escape" : @(kVK_Escape), @"return" : @(kVK_Return),
+            @"delete" : @(kVK_ForwardDelete), @"backspace" : @(kVK_Delete),
+            @"capslock" : @(kVK_CapsLock),
+            @"home" : @(kVK_Home), @"end" : @(kVK_End),
+            @"pageup" : @(kVK_PageUp), @"pagedown" : @(kVK_PageDown),
+
+            // F-keys
+            @"f1" : @(kVK_F1), @"f2" : @(kVK_F2), @"f3" : @(kVK_F3),
+            @"f4" : @(kVK_F4), @"f5" : @(kVK_F5), @"f6" : @(kVK_F6),
+            @"f7" : @(kVK_F7), @"f8" : @(kVK_F8), @"f9" : @(kVK_F9),
+            @"f10" : @(kVK_F10), @"f11" : @(kVK_F11), @"f12" : @(kVK_F12),
+
+            // Symbols
+            @"comma" : @(kVK_ANSI_Comma), @"period" : @(kVK_ANSI_Period),
+            @"slash" : @(kVK_ANSI_Slash), @"semicolon" : @(kVK_ANSI_Semicolon),
+            @"quote" : @(kVK_ANSI_Quote), @"leftbracket" : @(kVK_ANSI_LeftBracket),
+            @"rightbracket" : @(kVK_ANSI_RightBracket), @"backslash" : @(kVK_ANSI_Backslash),
+            @"minus" : @(kVK_ANSI_Minus), @"equals" : @(kVK_ANSI_Equal),
+            @"grave" : @(kVK_ANSI_Grave),
+        };
+    });
+    return map;
+}
+
+static int resolveKeyName(NSString *name) {
+    NSNumber *code = keyNameToCodeMap()[[name lowercaseString]];
+    if (code) return [code intValue];
+    NSLog(@"[MacOSGamepad] Unknown key name in gamepad_mapping: %@", name);
+    return -1;
+}
+
+static void applyField(NSDictionary *dict, NSString *jsonKey, int *field) {
+    NSString *value = dict[jsonKey];
+    if (value && [value isKindOfClass:[NSString class]]) {
+        *field = resolveKeyName(value);
+    }
+}
+
+- (void)applyMappingFromJSON:(NSString *)json {
+    if (!json || json.length == 0) return;
+
+    NSData *data = [json dataUsingEncoding:NSUTF8StringEncoding];
+    NSError *parseError = nil;
+    NSDictionary *dict = [NSJSONSerialization JSONObjectWithData:data options:0 error:&parseError];
+
+    if (parseError || ![dict isKindOfClass:[NSDictionary class]]) {
+        NSLog(@"[MacOSGamepad] Failed to parse gamepad_mapping JSON: %@",
+              parseError ? [parseError localizedDescription] : @"not a JSON object");
+        return;
+    }
+
+    GamepadKeyMapping mapping = self.keyMapping;
+    applyField(dict, @"a", &mapping.a_key);
+    applyField(dict, @"b", &mapping.b_key);
+    applyField(dict, @"x", &mapping.x_key);
+    applyField(dict, @"y", &mapping.y_key);
+    applyField(dict, @"left_bumper", &mapping.lb_key);
+    applyField(dict, @"right_bumper", &mapping.rb_key);
+    applyField(dict, @"back", &mapping.back_key);
+    applyField(dict, @"start", &mapping.start_key);
+    applyField(dict, @"left_stick", &mapping.lstick_key);
+    applyField(dict, @"right_stick", &mapping.rstick_key);
+    applyField(dict, @"dpad_up", &mapping.dpad_up_key);
+    applyField(dict, @"dpad_down", &mapping.dpad_down_key);
+    applyField(dict, @"dpad_left", &mapping.dpad_left_key);
+    applyField(dict, @"dpad_right", &mapping.dpad_right_key);
+    applyField(dict, @"left_trigger", &mapping.lt_key);
+    applyField(dict, @"right_trigger", &mapping.rt_key);
+    self.keyMapping = mapping;
+
+    NSLog(@"[MacOSGamepad] Applied custom key mapping from JSON");
 }
 
 @end

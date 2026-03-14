@@ -1164,40 +1164,25 @@ namespace input {
       packet->rightStickY
     };
 
+    // Expose raw button state for the web UI capture feature.
+    // Bits 0-21: digital button flags. Bits 24-25: trigger thresholds (LT/RT).
+    constexpr std::uint32_t LT_BIT = 1u << 24;
+    constexpr std::uint32_t RT_BIT = 1u << 25;
+    std::uint32_t combined = gamepad_state.buttonFlags;
+    if (gamepad_state.lt > 127) combined |= LT_BIT;
+    if (gamepad_state.rt > 127) combined |= RT_BIT;
+
+    auto prev_raw = last_raw_gamepad_buttons.exchange(combined, std::memory_order_relaxed);
+    auto newly_pressed = combined & ~prev_raw;
+    if (newly_pressed) {
+      pending_gamepad_presses.fetch_or(newly_pressed, std::memory_order_relaxed);
+      BOOST_LOG(debug) << "Gamepad input newly pressed: 0x" << std::hex << newly_pressed
+                       << " (buttons: 0x" << gamepad_state.buttonFlags << " lt:" << std::dec << (int)gamepad_state.lt << " rt:" << (int)gamepad_state.rt << ")";
+    }
+
     auto prev_buttonFlags = gamepad.gamepad_state.buttonFlags;
 
-    if (config::input.dpad_to_arrows) {
-      auto changed = (gamepad_state.buttonFlags ^ prev_buttonFlags) & (platf::DPAD_UP | platf::DPAD_DOWN | platf::DPAD_LEFT | platf::DPAD_RIGHT);
-
-      if (changed) {
-        if (changed & platf::DPAD_UP) {
-          bool release = !(gamepad_state.buttonFlags & platf::DPAD_UP);
-          BOOST_LOG(debug) << "DPAD_UP " << (release ? "released" : "pressed");
-          platf::keyboard_update(platf_input, 0x26 /* VK_UP */, release, 0);
-        }
-        if (changed & platf::DPAD_DOWN) {
-          bool release = !(gamepad_state.buttonFlags & platf::DPAD_DOWN);
-          BOOST_LOG(debug) << "DPAD_DOWN " << (release ? "released" : "pressed");
-          platf::keyboard_update(platf_input, 0x28 /* VK_DOWN */, release, 0);
-        }
-        if (changed & platf::DPAD_LEFT) {
-          bool release = !(gamepad_state.buttonFlags & platf::DPAD_LEFT);
-          BOOST_LOG(debug) << "DPAD_LEFT " << (release ? "released" : "pressed");
-          platf::keyboard_update(platf_input, 0x25 /* VK_LEFT */, release, 0);
-        }
-        if (changed & platf::DPAD_RIGHT) {
-          bool release = !(gamepad_state.buttonFlags & platf::DPAD_RIGHT);
-          BOOST_LOG(debug) << "DPAD_RIGHT " << (release ? "released" : "pressed");
-          platf::keyboard_update(platf_input, 0x27 /* VK_RIGHT */, release, 0);
-        }
-      }
-    }
-
     gamepad.gamepad_state = gamepad_state;
-
-    if (config::input.dpad_to_arrows) {
-      gamepad_state.buttonFlags &= ~(platf::DPAD_UP | platf::DPAD_DOWN | platf::DPAD_LEFT | platf::DPAD_RIGHT);
-    }
 
     auto bf_new = gamepad_state.buttonFlags;
     switch (gamepad.back_button_state) {
@@ -1657,7 +1642,7 @@ namespace input {
           auto &gamepad = input->gamepads[controller];
           // Only fast-path if gamepad is allocated AND packet is a normal state update
           // (not an allocation or deallocation). Fall through to task pool otherwise.
-          if (gamepad.id >= 0 && (packet->activeGamepadMask & (1 << controller)) && !config::input.dpad_to_arrows) {
+          if (gamepad.id >= 0 && (packet->activeGamepadMask & (1 << controller))) {
             std::uint16_t bf = packet->buttonFlags;
             std::uint32_t bf2 = packet->buttonFlags2;
             platf::gamepad_state_t gamepad_state {
@@ -1669,6 +1654,18 @@ namespace input {
               packet->rightStickX,
               packet->rightStickY
             };
+
+            // Track raw button presses for the web UI capture feature
+            constexpr std::uint32_t LT_BIT_FP = 1u << 24;
+            constexpr std::uint32_t RT_BIT_FP = 1u << 25;
+            std::uint32_t combined_fp = gamepad_state.buttonFlags;
+            if (gamepad_state.lt > 127) combined_fp |= LT_BIT_FP;
+            if (gamepad_state.rt > 127) combined_fp |= RT_BIT_FP;
+            auto prev_raw = last_raw_gamepad_buttons.exchange(combined_fp, std::memory_order_relaxed);
+            auto newly_pressed = combined_fp & ~prev_raw;
+            if (newly_pressed) {
+              pending_gamepad_presses.fetch_or(newly_pressed, std::memory_order_relaxed);
+            }
 
             platf::gamepad_update(platf_input, gamepad.id, gamepad_state);
             return;

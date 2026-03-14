@@ -27,6 +27,8 @@ typedef struct {
     int dpad_down_key;   // D-pad down -> key
     int dpad_left_key;   // D-pad left -> key
     int dpad_right_key;  // D-pad right -> key
+    int lt_key;          // Left trigger -> key (-1 = disabled)
+    int rt_key;          // Right trigger -> key (-1 = disabled)
 } GamepadKeyMapping;
 
 // Default mapping (common gaming keys)
@@ -45,6 +47,8 @@ static const GamepadKeyMapping kDefaultGamepadMapping = {
     .dpad_down_key = kVK_ANSI_3,
     .dpad_left_key = kVK_ANSI_4,
     .dpad_right_key = kVK_ANSI_2,
+    .lt_key = -1,   // disabled by default
+    .rt_key = -1,   // disabled by default
 };
 
 @interface MacOSGamepad : NSObject
@@ -77,5 +81,6 @@ static const GamepadKeyMapping kDefaultGamepadMapping = {
         leftTrigger:(uint8_t)lt
        rightTrigger:(uint8_t)rt;
 - (void)disconnect;
+- (void)applyMappingFromJSON:(NSString *)json;
 
 @end

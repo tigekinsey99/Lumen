@@ -564,7 +564,7 @@ namespace config {
     true,  // always send scancodes
     true,  // high resolution scrolling
     true,  // native pen/touch support
-    false,  // dpad to arrows
+    {},  // gamepad_mapping
   };
 
   sunshine_t sunshine {
@@ -1238,7 +1238,7 @@ namespace config {
 
     bool_f(vars, "high_resolution_scrolling", input.high_resolution_scrolling);
     bool_f(vars, "native_pen_touch", input.native_pen_touch);
-    bool_f(vars, "dpad_to_arrows", input.dpad_to_arrows);
+    string_f(vars, "gamepad_mapping", input.gamepad_mapping);
 
     bool_f(vars, "notify_pre_releases", sunshine.notify_pre_releases);
     bool_f(vars, "system_tray", sunshine.system_tray);

@@ -5,6 +5,7 @@
 #pragma once
 
 // standard includes
+#include <atomic>
 #include <functional>
 
 // local includes
@@ -12,6 +13,10 @@
 #include "thread_safe.h"
 
 namespace input {
+  // Accumulates newly-pressed gamepad button bits since the last API read.
+  // The web UI polls and clears this to detect which button was pressed.
+  inline std::atomic<std::uint32_t> pending_gamepad_presses {0};
+  inline std::atomic<std::uint32_t> last_raw_gamepad_buttons {0};
   struct input_t;
 
   void print(void *input);

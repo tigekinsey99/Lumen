@@ -30,6 +30,7 @@
 // local includes
 #include "config.h"
 #include "confighttp.h"
+#include "input.h"
 #include "crypto.h"
 #include "display_device.h"
 #include "file_handler.h"
@@ -1442,6 +1443,14 @@ namespace confighttp {
     server.resource["^/api/apps$"]["GET"] = getApps;
     server.resource["^/api/logs$"]["GET"] = getLogs;
     server.resource["^/api/apps$"]["POST"] = saveApp;
+    server.resource["^/api/gamepad-state$"]["GET"] = [](resp_https_t response, req_https_t request) {
+      if (!authenticate(response, request)) return;
+      nlohmann::json j;
+      // Atomically read and clear pending presses so no tap is missed
+      j["pendingPresses"] = input::pending_gamepad_presses.exchange(0, std::memory_order_relaxed);
+      j["buttonFlags"] = input::last_raw_gamepad_buttons.load(std::memory_order_relaxed);
+      send_response(response, j);
+    };
     server.resource["^/api/config$"]["GET"] = getConfig;
     server.resource["^/api/config$"]["POST"] = saveConfig;
     server.resource["^/api/configLocale$"]["GET"] = getLocale;

@@ -205,7 +205,8 @@ namespace config {
 
     bool high_resolution_scrolling;
     bool native_pen_touch;
-    bool dpad_to_arrows;
+
+    std::string gamepad_mapping;  // JSON: {"a":"space","dpad_up":"up",...}
   };
 
   namespace flag {

@@ -14,6 +14,7 @@
 #include <mach/mach.h>
 
 // local includes
+#include "src/config.h"
 #include "src/display_device.h"
 #include "src/input.h"
 #include "src/logging.h"
@@ -335,6 +336,10 @@ const KeyCodeMap kKeyCodesMap[] = {
 
       // Fallback to keyboard/mouse emulation
       macos_input->emulation_gamepads[i] = [[MacOSGamepad alloc] initWithIndex:i];
+      if (!config::input.gamepad_mapping.empty()) {
+        NSString *json = [NSString stringWithUTF8String:config::input.gamepad_mapping.c_str()];
+        [macos_input->emulation_gamepads[i] applyMappingFromJSON:json];
+      }
       macos_input->gamepad_modes[i] = gamepad_mode_e::EMULATION;
       BOOST_LOG(info) << "Gamepad "sv << i << " allocated (keyboard/mouse emulation mode)"sv;
       return i;
