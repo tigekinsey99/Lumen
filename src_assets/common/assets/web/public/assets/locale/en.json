@@ -276,6 +276,8 @@
     "misc": "Miscellaneous options",
     "motion_as_ds4": "Emulate a DS4 gamepad if the client gamepad reports motion sensors are present",
     "motion_as_ds4_desc": "If disabled, motion sensors will not be taken into account during gamepad type selection.",
+    "dpad_to_arrows": "D-pad to Arrow Keys",
+    "dpad_to_arrows_desc": "When enabled, D-pad buttons on the gamepad will be translated to keyboard arrow key events instead of being sent to the virtual gamepad.",
     "mouse": "Enable Mouse Input",
     "mouse_desc": "Allows guests to control the host system with the mouse",
     "native_pen_touch": "Native Pen/Touch Support",

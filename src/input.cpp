@@ -1164,6 +1164,41 @@ namespace input {
       packet->rightStickY
     };
 
+    auto prev_buttonFlags = gamepad.gamepad_state.buttonFlags;
+
+    if (config::input.dpad_to_arrows) {
+      auto changed = (gamepad_state.buttonFlags ^ prev_buttonFlags) & (platf::DPAD_UP | platf::DPAD_DOWN | platf::DPAD_LEFT | platf::DPAD_RIGHT);
+
+      if (changed) {
+        if (changed & platf::DPAD_UP) {
+          bool release = !(gamepad_state.buttonFlags & platf::DPAD_UP);
+          BOOST_LOG(debug) << "DPAD_UP " << (release ? "released" : "pressed");
+          platf::keyboard_update(platf_input, 0x26 /* VK_UP */, release, 0);
+        }
+        if (changed & platf::DPAD_DOWN) {
+          bool release = !(gamepad_state.buttonFlags & platf::DPAD_DOWN);
+          BOOST_LOG(debug) << "DPAD_DOWN " << (release ? "released" : "pressed");
+          platf::keyboard_update(platf_input, 0x28 /* VK_DOWN */, release, 0);
+        }
+        if (changed & platf::DPAD_LEFT) {
+          bool release = !(gamepad_state.buttonFlags & platf::DPAD_LEFT);
+          BOOST_LOG(debug) << "DPAD_LEFT " << (release ? "released" : "pressed");
+          platf::keyboard_update(platf_input, 0x25 /* VK_LEFT */, release, 0);
+        }
+        if (changed & platf::DPAD_RIGHT) {
+          bool release = !(gamepad_state.buttonFlags & platf::DPAD_RIGHT);
+          BOOST_LOG(debug) << "DPAD_RIGHT " << (release ? "released" : "pressed");
+          platf::keyboard_update(platf_input, 0x27 /* VK_RIGHT */, release, 0);
+        }
+      }
+    }
+
+    gamepad.gamepad_state = gamepad_state;
+
+    if (config::input.dpad_to_arrows) {
+      gamepad_state.buttonFlags &= ~(platf::DPAD_UP | platf::DPAD_DOWN | platf::DPAD_LEFT | platf::DPAD_RIGHT);
+    }
+
     auto bf_new = gamepad_state.buttonFlags;
     switch (gamepad.back_button_state) {
       case button_state_e::UP:
@@ -1182,7 +1217,7 @@ namespace input {
         break;
     }
 
-    bf = gamepad_state.buttonFlags ^ gamepad.gamepad_state.buttonFlags;
+    bf = gamepad_state.buttonFlags ^ prev_buttonFlags;
     bf_new = gamepad_state.buttonFlags;
 
     if (platf::BACK & bf) {
@@ -1222,8 +1257,6 @@ namespace input {
     }
 
     platf::gamepad_update(platf_input, gamepad.id, gamepad_state);
-
-    gamepad.gamepad_state = gamepad_state;
   }
 
   enum class batch_result_e {

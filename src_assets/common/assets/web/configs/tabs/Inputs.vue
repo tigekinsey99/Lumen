@@ -104,6 +104,15 @@ const config = ref(props.config)
       </template>
     </template>
 
+    <!-- D-pad to Arrow Keys -->
+    <Checkbox v-if="config.controller === 'enabled'"
+              class="mb-3"
+              id="dpad_to_arrows"
+              locale-prefix="config"
+              v-model="config.dpad_to_arrows"
+              default="false"
+    ></Checkbox>
+
     <!-- Home/Guide Button Emulation Timeout -->
     <div class="mb-3" v-if="config.controller === 'enabled'">
       <label for="back_button_timeout" class="form-label">{{ $t('config.back_button_timeout') }}</label>
