@@ -31,6 +31,18 @@ const gamepadButtons = [
   { id: 'right_trigger', locale: 'gamepad_btn_right_trigger', defaultKey: 'none' },
 ]
 
+// Stick-to-mouse settings: JSON key, default value
+const stickDefaults = {
+  left_stick_mouse: false,
+  right_stick_mouse: true,
+  left_stick_sensitivity: 15.0,
+  right_stick_sensitivity: 15.0,
+  left_stick_deadzone: 0.15,
+  right_stick_deadzone: 0.15,
+  mouse_invert_y: false,
+  arrows_invert_y: false,
+}
+
 // All available key options
 const keyOptions = [
   { value: 'none', label: 'None' },
@@ -129,6 +141,9 @@ const mappingObj = computed({
     for (const btn of gamepadButtons) {
       result[btn.id] = parsed[btn.id] || btn.defaultKey
     }
+    for (const [key, def] of Object.entries(stickDefaults)) {
+      result[key] = parsed[key] !== undefined ? parsed[key] : def
+    }
     return result
   },
   set(val) {
@@ -139,6 +154,11 @@ const mappingObj = computed({
         sparse[btn.id] = val[btn.id]
       }
     }
+    for (const [key, def] of Object.entries(stickDefaults)) {
+      if (val[key] !== undefined && val[key] !== def) {
+        sparse[key] = val[key]
+      }
+    }
     config.value.gamepad_mapping = Object.keys(sparse).length > 0 ? JSON.stringify(sparse) : ''
   }
 })
@@ -146,6 +166,16 @@ const mappingObj = computed({
 function updateMapping(buttonId, keyValue) {
   const current = { ...mappingObj.value }
   current[buttonId] = keyValue
+  mappingObj.value = current
+}
+
+function updateStickSetting(key, value) {
+  const current = { ...mappingObj.value }
+  if (typeof stickDefaults[key] === 'boolean') {
+    current[key] = value
+  } else {
+    current[key] = parseFloat(value)
+  }
   mappingObj.value = current
 }
 
@@ -391,6 +421,82 @@ function stopCapture() {
       </button>
       <div v-if="captureDetectedFlag" class="alert alert-info mt-2 mb-0">
         Unknown button flag detected: <strong>{{ captureDetectedFlag }}</strong>
+      </div>
+
+      <!-- Analog Stick Mouse Control -->
+      <label class="form-label mt-4">{{ $t('config.gamepad_stick_mouse') }}</label>
+      <div class="form-text mb-2">{{ $t('config.gamepad_stick_mouse_desc') }}</div>
+      <div class="row g-3">
+        <!-- Left Stick -->
+        <div class="col-md-6">
+          <div class="card">
+            <div class="card-body">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="left_stick_mouse"
+                       :checked="mappingObj.left_stick_mouse"
+                       @change="updateStickSetting('left_stick_mouse', $event.target.checked)">
+                <label class="form-check-label" for="left_stick_mouse">{{ $t('config.gamepad_left_stick_mouse') }}</label>
+              </div>
+              <template v-if="mappingObj.left_stick_mouse">
+                <div class="mb-2">
+                  <label for="left_stick_sensitivity" class="form-label form-label-sm">{{ $t('config.gamepad_sensitivity') }}</label>
+                  <input type="number" class="form-control form-control-sm" id="left_stick_sensitivity"
+                         :value="mappingObj.left_stick_sensitivity" step="0.5" min="1" max="100"
+                         @change="updateStickSetting('left_stick_sensitivity', $event.target.value)">
+                </div>
+                <div class="mb-0">
+                  <label for="left_stick_deadzone" class="form-label form-label-sm">{{ $t('config.gamepad_deadzone') }}</label>
+                  <input type="number" class="form-control form-control-sm" id="left_stick_deadzone"
+                         :value="mappingObj.left_stick_deadzone" step="0.01" min="0" max="1"
+                         @change="updateStickSetting('left_stick_deadzone', $event.target.value)">
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <!-- Right Stick -->
+        <div class="col-md-6">
+          <div class="card">
+            <div class="card-body">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" id="right_stick_mouse"
+                       :checked="mappingObj.right_stick_mouse"
+                       @change="updateStickSetting('right_stick_mouse', $event.target.checked)">
+                <label class="form-check-label" for="right_stick_mouse">{{ $t('config.gamepad_right_stick_mouse') }}</label>
+              </div>
+              <template v-if="mappingObj.right_stick_mouse">
+                <div class="mb-2">
+                  <label for="right_stick_sensitivity" class="form-label form-label-sm">{{ $t('config.gamepad_sensitivity') }}</label>
+                  <input type="number" class="form-control form-control-sm" id="right_stick_sensitivity"
+                         :value="mappingObj.right_stick_sensitivity" step="0.5" min="1" max="100"
+                         @change="updateStickSetting('right_stick_sensitivity', $event.target.value)">
+                </div>
+                <div class="mb-0">
+                  <label for="right_stick_deadzone" class="form-label form-label-sm">{{ $t('config.gamepad_deadzone') }}</label>
+                  <input type="number" class="form-control form-control-sm" id="right_stick_deadzone"
+                         :value="mappingObj.right_stick_deadzone" step="0.01" min="0" max="1"
+                         @change="updateStickSetting('right_stick_deadzone', $event.target.value)">
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="mt-3">
+        <div class="form-check form-switch mb-1"
+             v-if="mappingObj.left_stick_mouse || mappingObj.right_stick_mouse">
+          <input class="form-check-input" type="checkbox" id="mouse_invert_y"
+                 :checked="mappingObj.mouse_invert_y"
+                 @change="updateStickSetting('mouse_invert_y', $event.target.checked)">
+          <label class="form-check-label" for="mouse_invert_y">{{ $t('config.gamepad_mouse_invert_y') }}</label>
+        </div>
+        <div class="form-check form-switch"
+             v-if="!mappingObj.left_stick_mouse || !mappingObj.right_stick_mouse">
+          <input class="form-check-input" type="checkbox" id="arrows_invert_y"
+                 :checked="mappingObj.arrows_invert_y"
+                 @change="updateStickSetting('arrows_invert_y', $event.target.checked)">
+          <label class="form-check-label" for="arrows_invert_y">{{ $t('config.gamepad_arrows_invert_y') }}</label>
+        </div>
       </div>
     </div>
 

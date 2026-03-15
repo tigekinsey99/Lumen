@@ -38,6 +38,13 @@
         self.leftStickDeadzone = 0.15f;
         self.rightStickDeadzone = 0.15f;
         self.mouseSensitivity = 15.0f;
+        self.leftStickMouseEnabled = NO;
+        self.rightStickMouseEnabled = YES;
+        self.rightStickSensitivity = 15.0f;
+        self.mouseInvertY = NO;
+        self.arrowsInvertY = NO;
+        self.leftStickArrowState = 0;
+        self.rightStickArrowState = 0;
         self.buttonState = 0;
         self.leftStickX = 0;
         self.leftStickY = 0;
@@ -93,21 +100,31 @@
     }
 }
 
-- (void)moveMouse:(float)deltaX deltaY:(float)deltaY {
+- (void)moveMouse:(float)deltaX deltaY:(float)deltaY sensitivity:(float)sensitivity {
     if (fabs(deltaX) < 0.01f && fabs(deltaY) < 0.01f) {
         return;
     }
 
+    int dx = (int)(deltaX * sensitivity);
+    int dy = (int)(deltaY * sensitivity);
+
+    // Get current cursor position so the event moves relative to it
+    CGEventRef posEvent = CGEventCreate(self.eventSource);
+    CGPoint currentPos = CGEventGetLocation(posEvent);
+    CFRelease(posEvent);
+
+    CGPoint newPos = CGPointMake(currentPos.x + dx, currentPos.y + dy);
+
     CGEventRef moveEvent = CGEventCreateMouseEvent(
         self.eventSource,
         kCGEventMouseMoved,
-        CGPointZero,
+        newPos,
         kCGMouseButtonLeft
     );
 
-    // Set relative movement
-    CGEventSetIntegerValueField(moveEvent, kCGMouseEventDeltaX, (int)(deltaX * self.mouseSensitivity));
-    CGEventSetIntegerValueField(moveEvent, kCGMouseEventDeltaY, (int)(deltaY * self.mouseSensitivity));
+    // Set delta fields for apps that read relative movement
+    CGEventSetIntegerValueField(moveEvent, kCGMouseEventDeltaX, dx);
+    CGEventSetIntegerValueField(moveEvent, kCGMouseEventDeltaY, dy);
 
     CGEventPost(kCGHIDEventTap, moveEvent);
     CFRelease(moveEvent);
@@ -138,6 +155,22 @@
 
     CGEventPost(kCGHIDEventTap, clickEvent);
     CFRelease(clickEvent);
+}
+
+- (void)updateStickArrowsX:(float)x y:(float)y deadzone:(float)deadzone previousState:(uint8_t *)state {
+    float ay = self.arrowsInvertY ? -y : y;
+    uint8_t newState = 0;
+    if (ay < -deadzone) newState |= 0x01;  // up (negative Y = stick up)
+    if (ay > deadzone)  newState |= 0x02;  // down
+    if (x < -deadzone) newState |= 0x04;  // left
+    if (x > deadzone)  newState |= 0x08;  // right
+
+    uint8_t changed = *state ^ newState;
+    if (changed & 0x01) { if (newState & 0x01) [self pressKey:kVK_UpArrow]; else [self releaseKey:kVK_UpArrow]; }
+    if (changed & 0x02) { if (newState & 0x02) [self pressKey:kVK_DownArrow]; else [self releaseKey:kVK_DownArrow]; }
+    if (changed & 0x04) { if (newState & 0x04) [self pressKey:kVK_LeftArrow]; else [self releaseKey:kVK_LeftArrow]; }
+    if (changed & 0x08) { if (newState & 0x08) [self pressKey:kVK_RightArrow]; else [self releaseKey:kVK_RightArrow]; }
+    *state = newState;
 }
 
 - (void)updateState:(uint16_t)buttons
@@ -193,16 +226,42 @@
 
     self.buttonState = buttons;
 
-    // Handle left stick -> mouse movement
-    float leftX = [self normalizeStickValue:lsX];
-    float leftY = [self normalizeStickValue:lsY];
+    // Handle left stick
+    {
+        float leftX = [self normalizeStickValue:lsX];
+        float leftY = [self normalizeStickValue:lsY];
 
-    if (fabs(leftX) > self.leftStickDeadzone || fabs(leftY) > self.leftStickDeadzone) {
-        // Apply deadzone
-        if (fabs(leftX) <= self.leftStickDeadzone) leftX = 0;
-        if (fabs(leftY) <= self.leftStickDeadzone) leftY = 0;
+        if (self.leftStickMouseEnabled) {
+            if (fabs(leftX) > self.leftStickDeadzone || fabs(leftY) > self.leftStickDeadzone) {
+                if (fabs(leftX) <= self.leftStickDeadzone) leftX = 0;
+                if (fabs(leftY) <= self.leftStickDeadzone) leftY = 0;
+                float dy = self.mouseInvertY ? -leftY : leftY;
+                [self moveMouse:leftX deltaY:dy sensitivity:self.mouseSensitivity];
+            }
+        } else {
+            uint8_t arrowState = self.leftStickArrowState;
+            [self updateStickArrowsX:leftX y:leftY deadzone:self.leftStickDeadzone previousState:&arrowState];
+            self.leftStickArrowState = arrowState;
+        }
+    }
 
-        [self moveMouse:leftX deltaY:leftY];
+    // Handle right stick
+    {
+        float rightX = [self normalizeStickValue:rsX];
+        float rightY = [self normalizeStickValue:rsY];
+
+        if (self.rightStickMouseEnabled) {
+            if (fabs(rightX) > self.rightStickDeadzone || fabs(rightY) > self.rightStickDeadzone) {
+                if (fabs(rightX) <= self.rightStickDeadzone) rightX = 0;
+                if (fabs(rightY) <= self.rightStickDeadzone) rightY = 0;
+                float dy = self.mouseInvertY ? -rightY : rightY;
+                [self moveMouse:rightX deltaY:dy sensitivity:self.rightStickSensitivity];
+            }
+        } else {
+            uint8_t arrowState = self.rightStickArrowState;
+            [self updateStickArrowsX:rightX y:rightY deadzone:self.rightStickDeadzone previousState:&arrowState];
+            self.rightStickArrowState = arrowState;
+        }
     }
 
     self.leftStickX = lsX;
@@ -337,6 +396,40 @@ static void applyField(NSDictionary *dict, NSString *jsonKey, int *field) {
     applyField(dict, @"left_trigger", &mapping.lt_key);
     applyField(dict, @"right_trigger", &mapping.rt_key);
     self.keyMapping = mapping;
+
+    // Stick mouse settings (bool/float values)
+    NSNumber *leftStickMouse = dict[@"left_stick_mouse"];
+    if (leftStickMouse && [leftStickMouse isKindOfClass:[NSNumber class]]) {
+        self.leftStickMouseEnabled = [leftStickMouse boolValue];
+    }
+    NSNumber *rightStickMouse = dict[@"right_stick_mouse"];
+    if (rightStickMouse && [rightStickMouse isKindOfClass:[NSNumber class]]) {
+        self.rightStickMouseEnabled = [rightStickMouse boolValue];
+    }
+    NSNumber *leftStickSensitivity = dict[@"left_stick_sensitivity"];
+    if (leftStickSensitivity && [leftStickSensitivity isKindOfClass:[NSNumber class]]) {
+        self.mouseSensitivity = [leftStickSensitivity floatValue];
+    }
+    NSNumber *rightStickSensitivity = dict[@"right_stick_sensitivity"];
+    if (rightStickSensitivity && [rightStickSensitivity isKindOfClass:[NSNumber class]]) {
+        self.rightStickSensitivity = [rightStickSensitivity floatValue];
+    }
+    NSNumber *mouseInvertY = dict[@"mouse_invert_y"];
+    if (mouseInvertY && [mouseInvertY isKindOfClass:[NSNumber class]]) {
+        self.mouseInvertY = [mouseInvertY boolValue];
+    }
+    NSNumber *arrowsInvertY = dict[@"arrows_invert_y"];
+    if (arrowsInvertY && [arrowsInvertY isKindOfClass:[NSNumber class]]) {
+        self.arrowsInvertY = [arrowsInvertY boolValue];
+    }
+    NSNumber *leftStickDz = dict[@"left_stick_deadzone"];
+    if (leftStickDz && [leftStickDz isKindOfClass:[NSNumber class]]) {
+        self.leftStickDeadzone = [leftStickDz floatValue];
+    }
+    NSNumber *rightStickDz = dict[@"right_stick_deadzone"];
+    if (rightStickDz && [rightStickDz isKindOfClass:[NSNumber class]]) {
+        self.rightStickDeadzone = [rightStickDz floatValue];
+    }
 
     NSLog(@"[MacOSGamepad] Applied custom key mapping from JSON");
 }

@@ -59,7 +59,16 @@ static const GamepadKeyMapping kDefaultGamepadMapping = {
 @property (nonatomic, assign) float leftStickDeadzone;
 @property (nonatomic, assign) float rightStickDeadzone;
 @property (nonatomic, assign) float mouseSensitivity;
+@property (nonatomic, assign) BOOL leftStickMouseEnabled;
+@property (nonatomic, assign) BOOL rightStickMouseEnabled;
+@property (nonatomic, assign) float rightStickSensitivity;
+@property (nonatomic, assign) BOOL mouseInvertY;
+@property (nonatomic, assign) BOOL arrowsInvertY;
 @property (nonatomic, assign) CGEventSourceRef eventSource;
+
+// Arrow key state for sticks in non-mouse mode (bitmask: 1=up 2=down 4=left 8=right)
+@property (nonatomic, assign) uint8_t leftStickArrowState;
+@property (nonatomic, assign) uint8_t rightStickArrowState;
 
 // Button state tracking
 @property (nonatomic, assign) uint16_t buttonState;
