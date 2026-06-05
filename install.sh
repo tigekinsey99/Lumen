@@ -307,22 +307,36 @@ if [ "${1:-}" = "--creds" ]; then
     exit $?
 fi
 
-# Sign the binary for gamepad support (only if AMFI is disabled).
-# With AMFI enabled, restricted entitlements cause macOS to kill the process.
-# Check AMFI status by looking at boot-args.
+# Sign the binary. The virtual-gamepad HID entitlement
+# (com.apple.developer.hid.virtual.device) is *restricted*: an ad-hoc-signed
+# binary carrying it is SIGKILL'd by the kernel on launch unless BOTH AMFI and
+# SIP are disabled. AMFI alone is not enough — with SIP enabled the kernel still
+# kills it (and the virtual HID device can't be created anyway). So only apply
+# the entitlement when both protections are off; otherwise ad-hoc sign WITHOUT
+# entitlements so the app launches (gamepad falls back to keyboard/mouse).
 AMFI_OFF=false
 if nvram boot-args 2>/dev/null | grep -q "amfi_get_out_of_my_way=1"; then
     AMFI_OFF=true
 fi
+SIP_OFF=false
+if csrutil status 2>/dev/null | grep -qi "disabled"; then
+    SIP_OFF=true
+fi
 
-if [ "$AMFI_OFF" = true ] && [ -f "$ENTITLEMENTS" ] && [ -f "$BINARY" ]; then
-    codesign --sign - --entitlements "$ENTITLEMENTS" --force "$BINARY" 2>/dev/null
-    # Also sign vd_helper (virtual display helper) — no HID entitlement needed,
-    # but ad-hoc signing is required for unsigned binaries when AMFI is disabled.
-    VD_HELPER="$INSTALL_DIR/vd_helper"
-    if [ -f "$VD_HELPER" ]; then
-        codesign --sign - --force "$VD_HELPER" 2>/dev/null
+if [ -f "$BINARY" ]; then
+    if [ "$AMFI_OFF" = true ] && [ "$SIP_OFF" = true ] && [ -f "$ENTITLEMENTS" ]; then
+        # Safe to request the restricted HID entitlement → virtual gamepad works.
+        codesign --sign - --entitlements "$ENTITLEMENTS" --force "$BINARY" 2>/dev/null
+    else
+        # Entitlement would get the process killed here — sign ad-hoc without it.
+        codesign --sign - --force "$BINARY" 2>/dev/null
     fi
+fi
+# Always ad-hoc sign vd_helper (no HID entitlement needed; just needs a valid
+# signature to create the virtual display).
+VD_HELPER="$INSTALL_DIR/vd_helper"
+if [ -f "$VD_HELPER" ]; then
+    codesign --sign - --force "$VD_HELPER" 2>/dev/null
 fi
 
 # First-run permission guide.
