@@ -48,6 +48,18 @@ const config = ref(props.config)
 
 
     <PlatformLayout :platform="platform">
+      <template #macos>
+        <!-- Virtual Display (macOS only) -->
+        <Checkbox class="mb-3"
+                  id="virtual_display"
+                  locale-prefix="config"
+                  v-model="config.virtual_display"
+                  default="enabled"
+        ></Checkbox>
+      </template>
+    </PlatformLayout>
+
+    <PlatformLayout :platform="platform">
       <template #windows>
         <!-- Virtual Sink -->
         <div class="mb-3">
