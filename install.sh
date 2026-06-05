@@ -200,6 +200,14 @@ if [ -d "$WEB_PUBLIC" ] && [ -d "$INSTALL_DIR/assets/web" ]; then
     ok "Installed web assets (CSS, images, locales)"
 fi
 
+# Create a stable self-signed code-signing identity so Screen Recording (and
+# other TCC) permissions survive rebuilds. Without it, ad-hoc signing changes
+# the binary's identity on every build and the permission must be re-granted.
+if [ -x "$LUMEN_DIR/scripts/setup_signing_cert.sh" ]; then
+    info "Setting up code-signing identity (you may be asked to authorize a keychain change)..."
+    "$LUMEN_DIR/scripts/setup_signing_cert.sh" || warn "Code-signing identity setup failed; falling back to ad-hoc signing."
+fi
+
 # Create HID entitlements plist (for gamepad support)
 cat > "$INSTALL_DIR/hid_entitlements.plist" << 'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -323,20 +331,27 @@ if csrutil status 2>/dev/null | grep -qi "disabled"; then
     SIP_OFF=true
 fi
 
+# Prefer the stable self-signed identity if installed: its Designated Requirement
+# is constant across rebuilds, so the Screen Recording grant persists and the
+# system permission prompt fires normally. Fall back to ad-hoc otherwise.
+SIGN_ID="-"
+if security find-identity -v -p codesigning 2>/dev/null | grep -q "Lumen Code Signing"; then
+    SIGN_ID="Lumen Code Signing"
+fi
+
 if [ -f "$BINARY" ]; then
     if [ "$AMFI_OFF" = true ] && [ "$SIP_OFF" = true ] && [ -f "$ENTITLEMENTS" ]; then
         # Safe to request the restricted HID entitlement → virtual gamepad works.
-        codesign --sign - --entitlements "$ENTITLEMENTS" --force "$BINARY" 2>/dev/null
+        codesign --sign "$SIGN_ID" --entitlements "$ENTITLEMENTS" --force "$BINARY" 2>/dev/null
     else
-        # Entitlement would get the process killed here — sign ad-hoc without it.
-        codesign --sign - --force "$BINARY" 2>/dev/null
+        # Entitlement would get the process killed here — sign without it.
+        codesign --sign "$SIGN_ID" --force "$BINARY" 2>/dev/null
     fi
 fi
-# Always ad-hoc sign vd_helper (no HID entitlement needed; just needs a valid
-# signature to create the virtual display).
+# Sign vd_helper too (no HID entitlement needed; just needs a valid signature).
 VD_HELPER="$INSTALL_DIR/vd_helper"
 if [ -f "$VD_HELPER" ]; then
-    codesign --sign - --force "$VD_HELPER" 2>/dev/null
+    codesign --sign "$SIGN_ID" --force "$VD_HELPER" 2>/dev/null
 fi
 
 # First-run permission guide.
