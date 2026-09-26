@@ -134,6 +134,11 @@ virtual_display = enabled
 
 # UPnP port mapping for remote access
 upnp = enabled
+
+# Gamepad backend — auto | hid | keyboard_mouse | xinput_bridge
+# xinput_bridge feeds Windows games under Wine/Whisky (no SIP/AMFI changes); see tools/xinput-bridge
+gamepad_backend = auto
+xinput_bridge_port = 47600
 ```
 
 ### Adding Apps (apps.json)
@@ -200,6 +205,7 @@ That's it. The gamepad will now appear in any application as a generic USB contr
 - **Re-sign after every rebuild** — if you rebuild from source, run the `codesign` commands again
 - **The `lumen` launcher auto-signs on every launch** — the manual step above is only needed if you bypass the launcher
 - **To re-enable AMFI later:** boot into Recovery Mode and run `nvram -d boot-args`
+- **Windows games under Wine/Whisky** don't need this: set `gamepad_backend = xinput_bridge` and install the bridge DLL from [`tools/xinput-bridge`](tools/xinput-bridge/README.md) into the bottle.
 - **Without AMFI disabled, Lumen still works fully** — you just won't have gamepad support. Keyboard, mouse, virtual displays, audio, and all other features work normally.
 - **Security note:** Disabling AMFI reduces one layer of macOS security. Only do this if you understand the implications and need gamepad support.
 

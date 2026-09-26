@@ -220,6 +220,12 @@
     "file_state_desc": "The file where current state of Sunshine is stored",
     "gamepad": "Emulated Gamepad Type",
     "gamepad_auto": "Automatic selection options",
+    "gamepad_backend": "Gamepad Backend",
+    "gamepad_backend_auto": "Automatic (virtual HID gamepad if available, otherwise keyboard/mouse)",
+    "gamepad_backend_desc": "How streamed gamepads reach macOS apps. The virtual HID gamepad requires SIP to be disabled. XInput Bridge sends controller state over localhost UDP to the Lumen xinput DLL installed in a Wine/Whisky bottle (see tools/xinput-bridge), for Windows games.",
+    "gamepad_backend_hid": "Virtual HID gamepad (requires SIP disabled)",
+    "gamepad_backend_keyboard_mouse": "Keyboard/mouse emulation",
+    "gamepad_backend_xinput_bridge": "XInput Bridge (Wine/Whisky games)",
     "gamepad_desc": "Choose which type of gamepad to emulate on the host",
     "gamepad_ds4": "DS4 (PS4)",
     "gamepad_ds4_manual": "DS4 selection options",
@@ -386,7 +392,9 @@
     "wan_encryption_mode": "WAN Encryption Mode",
     "wan_encryption_mode_1": "Enabled for supported clients (default)",
     "wan_encryption_mode_2": "Required for all clients",
-    "wan_encryption_mode_desc": "This determines when encryption will be used when streaming over the Internet. Encryption can reduce streaming performance, particularly on less powerful hosts and clients."
+    "wan_encryption_mode_desc": "This determines when encryption will be used when streaming over the Internet. Encryption can reduce streaming performance, particularly on less powerful hosts and clients.",
+    "xinput_bridge_port": "XInput Bridge Port",
+    "xinput_bridge_port_desc": "Localhost UDP port Lumen listens on for XInput bridge DLL subscriptions. Must match LUMEN_XINPUT_PORT in the Wine bottle if changed (default 47600)."
   },
   "index": {
     "description": "Sunshine is a self-hosted game stream host for Moonlight.",

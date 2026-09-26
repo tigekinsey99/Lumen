@@ -22,6 +22,9 @@
 #include "src/utility.h"
 #include "src/platform/macos/gamepad.h"
 #include "src/platform/macos/hid_gamepad.h"
+#include "src/platform/macos/xinput_bridge.h"
+
+#include <memory>
 
 // Maximum number of gamepads supported
 #define MAX_GAMEPADS 4
@@ -35,7 +38,17 @@ constexpr std::chrono::milliseconds MULTICLICK_DELAY_MS(500);
 namespace platf {
   using namespace std::literals;
 
-  enum class gamepad_mode_e { NONE, HID, EMULATION };
+  enum class gamepad_mode_e { NONE, HID, EMULATION, XINPUT_BRIDGE };
+
+  /// Configured gamepad backend (config::input.gamepad_backend).
+  enum class gamepad_backend_e { AUTO, HID, KEYBOARD_MOUSE, XINPUT_BRIDGE };
+
+  static gamepad_backend_e parse_gamepad_backend(const std::string &s) {
+    if (s == "hid") return gamepad_backend_e::HID;
+    if (s == "keyboard_mouse") return gamepad_backend_e::KEYBOARD_MOUSE;
+    if (s == "xinput_bridge") return gamepad_backend_e::XINPUT_BRIDGE;
+    return gamepad_backend_e::AUTO;
+  }
 
   struct macos_input_t {
   public:
@@ -57,6 +70,10 @@ namespace platf {
     gamepad_mode_e gamepad_modes[MAX_GAMEPADS] {};
     HIDGamepad *hid_gamepads[MAX_GAMEPADS] {};
     MacOSGamepad *emulation_gamepads[MAX_GAMEPADS] {};
+
+    // XInput bridge: UDP sender to the Wine xinput DLL (gamepad_backend = xinput_bridge)
+    gamepad_backend_e backend {gamepad_backend_e::AUTO};
+    std::unique_ptr<xinput_bridge::sender_t> xinput_sender;
   };
 
   // A struct to hold a Windows keycode to Mac virtual keycode mapping.
@@ -321,8 +338,17 @@ const KeyCodeMap kKeyCodesMap[] = {
         continue;
       }
 
-      // Try HID mode first if available
-      if (macos_input->hid_available) {
+      // XInput bridge: forward state over UDP to the Wine xinput DLL
+      if (macos_input->backend == gamepad_backend_e::XINPUT_BRIDGE && macos_input->xinput_sender) {
+        macos_input->xinput_sender->connect_slot(i);
+        macos_input->gamepad_modes[i] = gamepad_mode_e::XINPUT_BRIDGE;
+        BOOST_LOG(info) << "Gamepad "sv << i << " allocated (XInput bridge mode)"sv;
+        return i;
+      }
+
+      // Try HID mode first if available (auto/hid backends)
+      bool try_hid = macos_input->backend == gamepad_backend_e::AUTO || macos_input->backend == gamepad_backend_e::HID;
+      if (try_hid && macos_input->hid_available) {
         HIDGamepad *hid = [[HIDGamepad alloc] initWithIndex:i];
         if ([hid createDevice]) {
           macos_input->hid_gamepads[i] = hid;
@@ -332,6 +358,8 @@ const KeyCodeMap kKeyCodesMap[] = {
         }
         [hid release];
         BOOST_LOG(warning) << "Gamepad "sv << i << ": HID creation failed, falling back to emulation"sv;
+      } else if (macos_input->backend == gamepad_backend_e::HID) {
+        BOOST_LOG(warning) << "Gamepad "sv << i << ": gamepad_backend = hid but IOHIDUserDevice is unavailable (SIP enabled?), falling back to emulation"sv;
       }
 
       // Fallback to keyboard/mouse emulation
@@ -371,6 +399,11 @@ const KeyCodeMap kKeyCodesMap[] = {
           macos_input->emulation_gamepads[nr] = nil;
         }
         break;
+      case gamepad_mode_e::XINPUT_BRIDGE:
+        if (macos_input->xinput_sender) {
+          macos_input->xinput_sender->disconnect_slot(nr);
+        }
+        break;
       case gamepad_mode_e::NONE:
         return;
     }
@@ -404,6 +437,11 @@ const KeyCodeMap kKeyCodesMap[] = {
                                              rightStickY:gamepad_state.rsY
                                              leftTrigger:gamepad_state.lt
                                             rightTrigger:gamepad_state.rt];
+        break;
+      case gamepad_mode_e::XINPUT_BRIDGE:
+        if (macos_input->xinput_sender) {
+          macos_input->xinput_sender->update(nr, xinput_bridge::state_from_sunshine(gamepad_state.buttonFlags, gamepad_state.lt, gamepad_state.rt, gamepad_state.lsX, gamepad_state.lsY, gamepad_state.rsX, gamepad_state.rsY));
+        }
         break;
       case gamepad_mode_e::NONE:
         break;
@@ -668,12 +706,30 @@ const KeyCodeMap kKeyCodesMap[] = {
     macos_input->mouse_down[1] = false;
     macos_input->mouse_down[2] = false;
 
+    macos_input->backend = parse_gamepad_backend(config::input.gamepad_backend);
+
     // Probe HID virtual gamepad support (requires SIP disabled)
     macos_input->hid_available = [HIDGamepad isAvailable];
-    if (macos_input->hid_available) {
-      BOOST_LOG(info) << "IOHIDUserDevice virtual gamepad support is available"sv;
-    } else {
-      BOOST_LOG(info) << "IOHIDUserDevice virtual gamepad not available (SIP enabled?), using keyboard/mouse emulation fallback"sv;
+    switch (macos_input->backend) {
+      case gamepad_backend_e::XINPUT_BRIDGE:
+        macos_input->xinput_sender = std::make_unique<xinput_bridge::sender_t>(static_cast<std::uint16_t>(config::input.xinput_bridge_port));
+        if (!macos_input->xinput_sender->ok()) {
+          BOOST_LOG(error) << "XInput bridge unavailable, using keyboard/mouse emulation fallback"sv;
+          macos_input->xinput_sender.reset();
+          macos_input->backend = gamepad_backend_e::KEYBOARD_MOUSE;
+        }
+        break;
+      case gamepad_backend_e::KEYBOARD_MOUSE:
+        BOOST_LOG(info) << "gamepad_backend = keyboard_mouse: using keyboard/mouse emulation"sv;
+        break;
+      case gamepad_backend_e::AUTO:
+      case gamepad_backend_e::HID:
+        if (macos_input->hid_available) {
+          BOOST_LOG(info) << "IOHIDUserDevice virtual gamepad support is available"sv;
+        } else {
+          BOOST_LOG(info) << "IOHIDUserDevice virtual gamepad not available (SIP enabled?), using keyboard/mouse emulation fallback"sv;
+        }
+        break;
     }
 
     // Initialize gamepad slots
@@ -705,6 +761,8 @@ const KeyCodeMap kKeyCodesMap[] = {
       }
       input->gamepad_modes[i] = gamepad_mode_e::NONE;
     }
+    // Sends connected=0 for any still-connected slots and stops the heartbeat
+    input->xinput_sender.reset();
 
     CFRelease(input->source);
     CFRelease(input->kb_event);

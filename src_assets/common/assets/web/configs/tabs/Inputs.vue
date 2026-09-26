@@ -378,8 +378,28 @@ function stopCapture() {
       </template>
     </template>
 
-    <!-- Gamepad Button Mapping (macOS only) -->
+    <!-- Gamepad Backend (macOS only) -->
     <div class="mb-3" v-if="platform === 'macos' && config.controller === 'enabled'">
+      <label for="gamepad_backend" class="form-label">{{ $t('config.gamepad_backend') }}</label>
+      <select id="gamepad_backend" class="form-select" v-model="config.gamepad_backend">
+        <option value="auto">{{ $t('config.gamepad_backend_auto') }}</option>
+        <option value="hid">{{ $t('config.gamepad_backend_hid') }}</option>
+        <option value="keyboard_mouse">{{ $t('config.gamepad_backend_keyboard_mouse') }}</option>
+        <option value="xinput_bridge">{{ $t('config.gamepad_backend_xinput_bridge') }}</option>
+      </select>
+      <div class="form-text">{{ $t('config.gamepad_backend_desc') }}</div>
+    </div>
+
+    <!-- XInput Bridge Port (macOS only) -->
+    <div class="mb-3" v-if="platform === 'macos' && config.controller === 'enabled' && config.gamepad_backend === 'xinput_bridge'">
+      <label for="xinput_bridge_port" class="form-label">{{ $t('config.xinput_bridge_port') }}</label>
+      <input type="number" class="form-control" id="xinput_bridge_port" placeholder="47600" min="1" max="65535"
+             v-model="config.xinput_bridge_port" />
+      <div class="form-text">{{ $t('config.xinput_bridge_port_desc') }}</div>
+    </div>
+
+    <!-- Gamepad Button Mapping (macOS only, keyboard/mouse emulation) -->
+    <div class="mb-3" v-if="platform === 'macos' && config.controller === 'enabled' && config.gamepad_backend !== 'xinput_bridge'">
       <label class="form-label">{{ $t('config.gamepad_mapping') }}</label>
       <div class="form-text mb-2">{{ $t('config.gamepad_mapping_desc') }}</div>
       <div class="table-responsive">

@@ -207,6 +207,9 @@ namespace config {
     bool native_pen_touch;
 
     std::string gamepad_mapping;  // JSON: {"a":"space","dpad_up":"up",...}
+
+    std::string gamepad_backend;  ///< macOS: "auto", "hid", "keyboard_mouse" or "xinput_bridge"
+    int xinput_bridge_port;  ///< macOS: localhost UDP port Lumen listens on for XInput bridge DLL subscribers
   };
 
   namespace flag {

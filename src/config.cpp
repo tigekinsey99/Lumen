@@ -565,6 +565,9 @@ namespace config {
     true,  // high resolution scrolling
     true,  // native pen/touch support
     {},  // gamepad_mapping
+
+    "auto"s,  // gamepad_backend
+    47600,  // xinput_bridge_port
   };
 
   sunshine_t sunshine {
@@ -1239,6 +1242,8 @@ namespace config {
     bool_f(vars, "high_resolution_scrolling", input.high_resolution_scrolling);
     bool_f(vars, "native_pen_touch", input.native_pen_touch);
     string_f(vars, "gamepad_mapping", input.gamepad_mapping);
+    string_restricted_f(vars, "gamepad_backend"s, input.gamepad_backend, {"auto"sv, "hid"sv, "keyboard_mouse"sv, "xinput_bridge"sv});
+    int_between_f(vars, "xinput_bridge_port"s, input.xinput_bridge_port, {1, 65535});
 
     bool_f(vars, "notify_pre_releases", sunshine.notify_pre_releases);
     bool_f(vars, "system_tray", sunshine.system_tray);
